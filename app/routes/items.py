@@ -1,6 +1,7 @@
 """Pages for items: dashboard, upload, review/edit, approve."""
 import json
 import shutil
+import secrets
 from datetime import date
 from typing import Optional
 from urllib.parse import quote
@@ -13,7 +14,7 @@ from ..db import Item, Listing, Photo, Sale, get_session, now, select
 from ..platforms import ebay
 from ..platforms.sites import SITES as CLAUDE_SITES
 from ..services import photos as photo_svc
-from ..services.pipeline import new_listing, photo_paths_for_posting, process_item
+from ..services.pipeline import new_listing, photo_paths_for_posting, process_item, run_cutout
 from .templating import templates
 
 router = APIRouter()
@@ -188,6 +189,119 @@ def choose_main_photo(item_id: int, choice: str = Form(...)):
     return RedirectResponse(f"/items/{item_id}#photos", status_code=303)
 
 
+MAX_PHOTOS = 12  # Facebook allows 10, Grailed 8, Depop 4: extra photos are simply skipped per site
+
+
+def _renumber(s, item_id: int) -> list[Photo]:
+    """Close gaps after a delete so positions run 0, 1, 2..."""
+    ps = s.exec(select(Photo).where(Photo.item_id == item_id).order_by(Photo.position, Photo.id)).all()
+    for i, p in enumerate(ps):
+        if p.position != i:
+            p.position = i
+            s.add(p)
+    return ps
+
+
+def _redo_cutout(item_id: int) -> None:
+    """Make the white-background version of the (new) main photo, then clear the status line."""
+    try:
+        run_cutout(item_id)
+    finally:
+        with get_session() as s:
+            item = s.get(Item, item_id)
+            if item and item.status != "processing":
+                item.stage = ""
+                s.add(item)
+                s.commit()
+
+
+def _remove_files(p: Photo) -> None:
+    for name in [p.filename, p.cutout_filename]:
+        if not name:
+            continue
+        path = PHOTOS_DIR / name
+        for f in [path, path.with_name(path.stem + "_pristine.jpg")]:
+            f.unlink(missing_ok=True)
+
+
+@router.post("/items/{item_id}/photos/add")
+async def add_photos(background: BackgroundTasks, item_id: int, photos: list[UploadFile] = File(...)):
+    """Add more photos to an item that already exists. They go at the end."""
+    photos = [p for p in photos if p.filename]
+    with get_session() as s:
+        item = s.get(Item, item_id)
+        if not item:
+            raise HTTPException(404, "Item not found")
+        ps = _renumber(s, item_id)
+        room = MAX_PHOTOS - len(ps)
+        if not photos:
+            return RedirectResponse(f"/items/{item_id}?msg=Pick+at+least+one+photo#photos", status_code=303)
+        if room <= 0:
+            return RedirectResponse(f"/items/{item_id}?msg=This+item+already+has+{MAX_PHOTOS}+photos.+Delete+one+first.#photos", status_code=303)
+        added, need_main = 0, not any(p.is_main for p in ps)
+        for up in photos[:room]:
+            rel = f"{item_id}/{secrets.token_hex(4)}.jpg"  # new name, so no clash with old or deleted photos
+            try:
+                photo_svc.save_upload(await up.read(), PHOTOS_DIR / rel)
+            except Exception:
+                raise HTTPException(400, f"Couldn't read {up.filename} as an image")
+            s.add(Photo(item_id=item_id, filename=rel, position=len(ps) + added, is_main=need_main and added == 0))
+            added += 1
+        s.commit()
+    if need_main:
+        background.add_task(_redo_cutout, item_id)
+    skipped = len(photos) - added
+    msg = f"Added {added} photo{'s' if added != 1 else ''}" + (f" ({skipped} skipped: {MAX_PHOTOS} max)" if skipped else "")
+    return RedirectResponse(f"/items/{item_id}?msg={msg.replace(' ', '+')}#photos", status_code=303)
+
+
+@router.post("/items/{item_id}/photos/{photo_id}/delete")
+def delete_photo(background: BackgroundTasks, item_id: int, photo_id: int):
+    """Delete one photo. If it was the main photo, the next one becomes main."""
+    with get_session() as s:
+        p = _load_photo(s, item_id, photo_id)
+        ps = s.exec(select(Photo).where(Photo.item_id == item_id)).all()
+        if len(ps) <= 1:
+            return RedirectResponse(f"/items/{item_id}/photos/{photo_id}?msg=An+item+needs+at+least+one+photo.+Add+another+first.", status_code=303)
+        was_main = p.is_main
+        _remove_files(p)
+        s.delete(p)
+        s.flush()
+        rest = _renumber(s, item_id)
+        if was_main:
+            rest[0].is_main = True
+            s.add(rest[0])
+        s.commit()
+    if was_main:
+        background.add_task(_redo_cutout, item_id)  # new main photo gets its own white background
+    return RedirectResponse(f"/items/{item_id}?msg=Photo+deleted#photos", status_code=303)
+
+
+@router.post("/items/{item_id}/photos/{photo_id}/make-main")
+def make_main_photo(background: BackgroundTasks, item_id: int, photo_id: int):
+    """Make this the first photo buyers see (it also gets the white-background version)."""
+    with get_session() as s:
+        p = _load_photo(s, item_id, photo_id)
+        if not p.is_main:
+            for other in s.exec(select(Photo).where(Photo.item_id == item_id)).all():
+                if other.is_main:
+                    other.is_main = False
+                    if other.cutout_filename:  # the old main's cutout isn't used any more
+                        cut = PHOTOS_DIR / other.cutout_filename
+                        for f in [cut, cut.with_name(cut.stem + "_pristine.jpg")]:
+                            f.unlink(missing_ok=True)
+                        other.cutout_filename = None
+                    s.add(other)
+            p.is_main = True
+            p.position = -1  # move to the front; _renumber makes it 0
+            s.add(p)
+            s.flush()
+            _renumber(s, item_id)
+            s.commit()
+            background.add_task(_redo_cutout, item_id)
+    return RedirectResponse(f"/items/{item_id}?msg=Main+photo+changed.+Making+its+white+background...#photos", status_code=303)
+
+
 def _load_photo(s, item_id: int, photo_id: int) -> Photo:
     photo = s.get(Photo, photo_id)
     if not photo or photo.item_id != item_id:
@@ -196,13 +310,13 @@ def _load_photo(s, item_id: int, photo_id: int) -> Photo:
 
 
 @router.get("/items/{item_id}/photos/{photo_id}")
-def photo_editor(request: Request, item_id: int, photo_id: int):
+def photo_editor(request: Request, item_id: int, photo_id: int, msg: str = ""):
     with get_session() as s:
         photo = _load_photo(s, item_id, photo_id)
         item = s.get(Item, item_id)
         count = len(s.exec(select(Photo).where(Photo.item_id == item_id)).all())
         return templates.TemplateResponse(request, "photo_edit.html", {
-            "item": item, "photo": photo, "count": count,
+            "item": item, "photo": photo, "count": count, "msg": msg,
         })
 
 

@@ -93,12 +93,31 @@
     {% endif %}
   </div>
   {% endif %}
-  {% if photos|length > 1 %}
-  <p class="muted small thumbs-label">Other photos{% if item.status != "processing" %}: tap one to rotate, flip or brighten it{% endif %}</p>
+  {% if item.status != "processing" %}
+  <p class="muted small thumbs-label">{% if photos|length > 1 %}Other photos: tap one to edit, delete or make it the main photo{% else %}Add more angles, tags, flaws…{% endif %}</p>
   <div class="thumbs">
     {% for p in photos if not p.is_main %}
-    <a href="{% if item.status != 'processing' %}/items/{{ item.id }}/photos/{{ p.id }}{% else %}/media/{{ p.filename }}{% endif %}">
+    <a href="/items/{{ item.id }}/photos/{{ p.id }}">
       <img src="/media/{{ p.filename }}?v={{ p.version }}" alt="Photo {{ p.position + 1 }}" loading="lazy"></a>
+    {% endfor %}
+    {% if photos|length < 12 %}
+    <form method="post" action="/items/{{ item.id }}/photos/add" enctype="multipart/form-data" class="thumb-add-form">
+      <label class="thumb-add" title="Add photos">
+        <input type="file" name="photos" accept="image/*,.heic,.heif" multiple hidden
+               onchange="if (this.files.length) { this.closest('label').classList.add('busy'); this.form.submit(); }">
+        <span class="plus">+</span><span class="small">Add</span>
+      </label>
+    </form>
+    {% endif %}
+  </div>
+  {% if listings.values()|selectattr("status", "equalto", "listed")|list %}
+  <p class="muted small">Photo changes are used for future posts. Listings already live keep their old photos.</p>
+  {% endif %}
+  {% elif photos|length > 1 %}
+  <p class="muted small thumbs-label">Other photos</p>
+  <div class="thumbs">
+    {% for p in photos if not p.is_main %}
+    <a href="/media/{{ p.filename }}"><img src="/media/{{ p.filename }}?v={{ p.version }}" alt="Photo {{ p.position + 1 }}" loading="lazy"></a>
     {% endfor %}
   </div>
   {% endif %}

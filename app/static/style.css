@@ -250,6 +250,17 @@ a.site-line:hover { outline: 1px solid #3a3f45; }
 .thumbs-label { margin: 14px 0 0; }
 .thumbs { display: flex; gap: 6px; overflow-x: auto; margin-top: 6px; }
 .thumbs img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
+.thumb-add-form { margin: 0; flex: none; }
+.thumb-add { margin: 0; width: 72px; height: 72px; border: 1.5px dashed var(--line, #3a3d42); border-radius: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; color: var(--muted, #9aa0a6); }
+.thumb-add:hover { border-color: var(--text, #fff); color: var(--text, #fff); }
+.thumb-add .plus { font-size: 26px; line-height: 1; }
+.thumb-add.busy { opacity: .5; pointer-events: none; }
+.thumb-add.busy .plus { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.photo-manage { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.photo-manage form { flex: 1; margin: 0; }
+.photo-manage .btn { width: 100%; }
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }

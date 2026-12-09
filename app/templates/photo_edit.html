@@ -5,6 +5,7 @@
   <h1>Edit photo {{ photo.position + 1 }} <span class="muted">of {{ count }}</span>{% if photo.is_main %} <span class="badge badge-approved">Main</span>{% endif %}</h1>
   <a href="/items/{{ item.id }}#photos" class="muted">← Back to item</a>
 </div>
+{% if msg %}<p class="alert alert-warn">{{ msg }}</p>{% endif %}
 
 {# ---------- Normal editor ---------- #}
 <section class="card" id="editor">
@@ -37,6 +38,19 @@
     {% if photo.cutout_filename %}Rotate, flip and brightness apply to both versions. Crop only changes the original, because the white-background version is already trimmed to the item automatically.{% endif %}
   </p>
   <a href="/items/{{ item.id }}#photos" class="btn btn-primary btn-block">Done</a>
+  <div class="photo-manage">
+    {% if not photo.is_main %}
+    <form method="post" action="/items/{{ item.id }}/photos/{{ photo.id }}/make-main">
+      <button class="btn">★ Make main photo</button>
+    </form>
+    {% endif %}
+    {% if count > 1 %}
+    <form method="post" action="/items/{{ item.id }}/photos/{{ photo.id }}/delete"
+          onsubmit="return confirm('Delete this photo? This can\'t be undone.{% if photo.is_main %} The next photo becomes the main one.{% endif %}')">
+      <button class="btn btn-danger">🗑 Delete photo</button>
+    </form>
+    {% endif %}
+  </div>
 </section>
 
 {# ---------- Crop screen (shown when you tap Crop) ---------- #}

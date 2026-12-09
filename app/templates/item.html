@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% block title %}Item {{ item.id }} · Crosslister{% endblock %}
+{% block head %}
+{% if item.status == "processing" %}<meta http-equiv="refresh" content="3">{% endif %}
+{% endblock %}
+{% block content %}
+{% set low = ["low", "medium"] %}
+
+<div class="page-head">
+  <h1>Item #{{ item.id }} <span class="badge badge-{{ item.status }}">{{ item.status }}</span></h1>
+  <a href="/" class="muted">← All items</a>
+</div>
+
+{% if msg %}<p class="alert {% if msg.startswith("Couldn't") %}alert-bad{% elif 'not approved' in msg %}alert-warn{% else %}alert-ok{% endif %}">{{ msg }}</p>{% endif %}
+
+{% if item.status == "processing" %}
+<div class="card processing">
+  <div class="spinner"></div>
+  <div>
+    <strong>{{ item.stage or "Working…" }}</strong>
+    <p class="muted small">This page refreshes on its own. It usually takes under a minute. The first item takes longer while the background-removal model downloads.</p>
+  </div>
+</div>
+{% endif %}
+
+{% if item.status == "error" %}
+<div class="alert alert-bad">
+  <strong>Something went wrong:</strong> {{ item.error }}
+  <form method="post" action="/items/{{ item.id }}/regenerate" class="inline"><button class="btn btn-sm">Try again</button></form>
+</div>
+{% endif %}
+
+{% set locked = item.status in ["approved", "sold", "removed"] %}
+{% if listings %}
+{# ---------- Summary: what it is, where it's listed, what to do next ---------- #}
+<section class="card summary">
+  {% if thumb %}<img class="summary-photo" src="{{ thumb }}" alt="">{% else %}<div class="summary-photo"></div>{% endif %}
+  <div>
+    <p class="summary-title">{{ title }}</p>
+    {% if sale %}<div class="summary-price">{{ sale.price|money }}</div>
+      <div class="muted small">sold {{ sale.sold_on.strftime("%b %-d") }} · profit {{ sale.profit|money or "$0" }}</div>
+    {% elif price %}<div class="summary-price">{{ price|money }}</div>{% endif %}
+    <div class="muted small">{{ [a.brand, a.size and "size " ~ a.size, a.condition]|select|join(" · ") }}</div>
+  </div>
+  <div class="summary-sites">
+    {% for p in platforms %}{% set l = listings.get(p) %}{% if l %}
+    {% if l.url and l.status == "listed" %}<a class="site-line" href="{{ l.url }}" target="_blank" rel="noopener">{% else %}<a class="site-line" href="#post">{% endif %}
+      <span><span class="site-dot dot-{{ p }}"></span>{{ PLATFORM_NAMES[p] }}</span>
+      {% if l.price %}<span class="site-price">{{ l.price|money }}</span>{% endif %}
+      <span class="chip chip-{{ l.status }}">{{ l.status|status }}{% if l.status == "listed" and l.url %} ↗{% endif %}</span></a>
+    {% endif %}{% endfor %}
+  </div>
+  {% if locked %}
+  <div class="summary-actions">
+    {% if item.status == "approved" %}<a class="btn btn-primary" href="#sold">Sold it</a>{% endif %}
+    <a class="btn" href="#edit" onclick="document.getElementById('edit').open = true">Edit listing</a>
+  </div>
+  {% endif %}
+</section>
+{% if locked %}{% include "_item_panels.html" %}{% endif %}
+{% endif %}
+
+{% if locked and listings %}<details class="fold" id="edit"><summary class="card">Photos &amp; listing details</summary>{% endif %}
+{# ---------- Photos ---------- #}
+<section class="card" id="photos">
+  <h2>Photos</h2>
+  {% if main %}
+  <div class="before-after">
+    <figure class="{% if not item.use_cutout %}chosen{% endif %}">
+      <img src="/media/{{ main.filename }}?v={{ main.version }}" alt="Original main photo">
+      <figcaption>Original</figcaption>
+    </figure>
+    <figure class="{% if item.use_cutout and main.cutout_filename %}chosen{% endif %}">
+      {% if main.cutout_filename %}
+        <img src="/media/{{ main.cutout_filename }}?v={{ main.version }}" alt="Background removed">
+      {% elif main.cutout_error %}
+        <div class="img-placeholder">Cutout failed: {{ main.cutout_error }}</div>
+      {% else %}
+        <div class="img-placeholder">Working…</div>
+      {% endif %}
+      <figcaption>White background</figcaption>
+    </figure>
+  </div>
+  <div class="btn-row">
+    {% if main.cutout_filename %}
+    <form method="post" action="/items/{{ item.id }}/main-photo" class="btn-row">
+      <button name="choice" value="cutout" class="btn {% if item.use_cutout %}btn-primary{% endif %}">Use white background</button>
+      <button name="choice" value="original" class="btn {% if not item.use_cutout %}btn-primary{% endif %}">Use original</button>
+    </form>
+    {% endif %}
+    {% if item.status != "processing" %}
+    <a href="/items/{{ item.id }}/photos/{{ main.id }}" class="btn">✎ Edit</a>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if photos|length > 1 %}
+  <p class="muted small thumbs-label">Other photos{% if item.status != "processing" %}: tap one to rotate, flip or brighten it{% endif %}</p>
+  <div class="thumbs">
+    {% for p in photos if not p.is_main %}
+    <a href="{% if item.status != 'processing' %}/items/{{ item.id }}/photos/{{ p.id }}{% else %}/media/{{ p.filename }}{% endif %}">
+      <img src="/media/{{ p.filename }}?v={{ p.version }}" alt="Photo {{ p.position + 1 }}" loading="lazy"></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+{% if listings %}
+<form method="post" action="/items/{{ item.id }}/save" id="review-form">
+
+{# ---------- Flags ---------- #}
+{% if a.uncertainties or a.authenticity_note %}
+<section class="card card-warn">
+  <h2>Check these before approving</h2>
+  <ul class="flags">
+    {% if a.authenticity_note %}<li><strong>Authenticity:</strong> {{ a.authenticity_note }}</li>{% endif %}
+    {% for u in a.uncertainties %}<li><strong>{{ u.field }}:</strong> {{ u.reason }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{# ---------- Item details ---------- #}
+<section class="card">
+  <h2>Item details</h2>
+  <div class="grid2">
+    <label class="{% if a.brand_confidence in low %}flagged{% endif %}">Brand {% if a.brand_confidence in low %}<span class="flag-tag">{{ a.brand_confidence }} confidence</span>{% endif %}
+      <input name="brand" value="{{ a.brand or '' }}" placeholder="Unknown"></label>
+    <label class="{% if a.size_confidence in low %}flagged{% endif %}">Size {% if a.size_confidence in low %}<span class="flag-tag">{{ a.size_confidence }} confidence</span>{% endif %}
+      <input name="size" value="{{ a.size or '' }}" placeholder="Unknown"></label>
+    <label>Item type <input name="item_type" value="{{ a.item_type or '' }}"></label>
+    <label>Color <input name="color" value="{{ a.color or '' }}"></label>
+    <label>Material <input name="material" value="{{ a.material or '' }}" placeholder="Unknown"></label>
+    <label>Condition
+      <select name="condition">
+        {% for c in ["New with tags", "New without tags", "Excellent", "Good", "Fair", "Poor"] %}
+        <option {% if a.condition == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select></label>
+  </div>
+  <p class="muted small">Category: {{ a.category }}{% if a.department %} · {{ a.department }}{% endif %}</p>
+  <div class="grid2">
+    <label>Flaws <span class="muted">(one per line)</span>
+      <textarea name="flaws" rows="3">{{ (a.flaws or [])|join("\n") }}</textarea></label>
+    <label>Measurements <span class="muted">(one per line)</span>
+      <textarea name="measurements" rows="3">{{ (a.measurements or [])|join("\n") }}</textarea></label>
+  </div>
+  <label>Your notes <textarea name="notes" rows="2">{{ item.notes }}</textarea></label>
+  <p class="muted small">Editing details here doesn't rewrite the listings below. Edit those directly, or press Regenerate.</p>
+</section>
+
+{# ---------- Price ---------- #}
+<section class="card">
+  <h2>Price</h2>
+  <div class="price-line">
+    <span class="price-big">{{ item.price_suggested|money }}</span>
+    <span class="muted">range {{ item.price_low|money }}–{{ item.price_high|money }} · {{ item.price_confidence }} confidence</span>
+  </div>
+  <p>{{ item.price_reasoning }}</p>
+  {% if item.comps %}
+  <details>
+    <summary>{{ item.comps|length }} comparable active eBay listings (search: “{{ a.ebay_search_query }}”)</summary>
+    <ul class="comps">
+      {% for c in item.comps %}<li><a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.price|money }}</a> · {{ c.condition }} · {{ c.title }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% else %}
+  <p class="muted small">No comps: {{ item.comps_note }}.</p>
+  {% endif %}
+</section>
+
+{# ---------- Which sites ---------- #}
+<section class="card">
+  <h2>Sell on</h2>
+  <input type="hidden" name="platforms_shown" value="1">
+  <div class="platform-checks">
+    {% for p in platforms %}
+    <label class="check"><input type="checkbox" name="platforms" value="{{ p }}" class="platform-toggle"
+      {% if p in item.platform_list %}checked{% endif %}> {{ PLATFORM_NAMES[p] }}</label>
+    {% endfor %}
+  </div>
+  <p class="muted small">Ticking a site adds its listing straight away (Claude already wrote it). Unticking removes it. Your other edits are saved at the same time.</p>
+</section>
+
+{# ---------- Listings, side by side ---------- #}
+<h2 class="section-title">Listings {% if listings|length > 1 %}<span class="muted small">swipe sideways on your phone →</span>{% endif %}</h2>
+<div class="platforms">
+  {% for p in platforms %}{% set l = listings.get(p) %}{% if l %}
+  <section class="card platform platform-{{ p }}">
+    <h3>{{ PLATFORM_NAMES[p] }} <span class="chip chip-{{ l.status }}">{{ l.status|status }}</span></h3>
+    {% if l.status in ["listed", "delisted", "sold", "to_delist"] %}
+    {# Already posted: shown read-only, since edits here wouldn't change the live listing #}
+    {% if l.url %}<p><a href="{{ l.url }}" target="_blank" rel="noopener">Open the listing ↗</a>
+      {% if l.posted_env == "sandbox" %}<span class="muted small">(sandbox test site)</span>{% endif %}</p>{% endif %}
+    {% if l.title %}<p><strong>{{ l.title }}</strong></p>{% endif %}
+    <p>{{ '$%.2f'|format(l.price) if l.price is not none else '' }}{% if l.category_name %} · <span class="muted small">{{ l.category_name }}</span>{% endif %}</p>
+    <p class="listed-text muted">{{ l.description }}</p>
+    {% else %}
+    {% if p != "depop" %}
+    <label>Title
+      <input name="{{ p }}_title" value="{{ l.title }}" {% if p == 'ebay' %}data-max="{{ ebay_max }}"{% endif %} class="counted">
+      <span class="counter small muted"></span>
+    </label>
+    {% else %}
+    <input type="hidden" name="depop_title" value="">
+    {% endif %}
+    <label>Price ($) <input name="{{ p }}_price" value="{{ '%.2f'|format(l.price) if l.price is not none else '' }}" inputmode="decimal"></label>
+    <label>Description <textarea name="{{ p }}_description" rows="10">{{ l.description }}</textarea></label>
+    {% if p == "depop" %}
+    <label>Hashtags <span class="muted">(space separated, max 5)</span>
+      <input name="depop_hashtags" value="{{ l.hashtags }}"></label>
+    {% endif %}
+    {% if p == "ebay" %}
+    <label>Item specifics <span class="muted">(Name: Value, one per line)</span>
+      <textarea name="ebay_specifics" rows="8">{% for sp in l.specifics %}{{ sp.name }}: {{ sp.value }}
+{% endfor %}</textarea></label>
+    <div class="category-row">
+      <label>eBay category number
+        <input name="ebay_category_id" value="{{ l.category_id }}" inputmode="numeric">
+        {% if l.category_name %}<span class="small muted">{{ l.category_name }}</span>{% endif %}
+      </label>
+      <button class="btn btn-sm" formaction="/items/{{ item.id }}/ebay/suggest-category" formnovalidate
+        onclick="return confirm('Unsaved edits on this page will be lost. Suggest a category anyway?')">Suggest</button>
+    </div>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% endif %}{% endfor %}
+</div>
+
+<div class="action-bar">
+  <button name="action" value="save" class="btn" id="save-btn">Save</button>
+  {% if item.status in ["sold", "removed"] %}
+  {% elif item.status == "approved" %}
+  <button name="action" value="unapprove" class="btn">Back to draft</button>
+  {% else %}
+  <button name="action" value="approve" class="btn btn-primary">Approve</button>
+  {% endif %}
+</div>
+</form>
+{% if locked %}</details>{% endif %}
+
+{% if not locked %}{% include "_item_panels.html" %}{% endif %}
+{% endif %}
+
+<section class="card subtle">
+  <p class="muted small">Claude API cost for this item: ${{ '%.3f'|format(item.cost_usd) }}</p>
+  <div class="btn-row">
+    {% if item.status not in ["processing"] %}
+    <form method="post" action="/items/{{ item.id }}/regenerate" onsubmit="return confirm('Ask Claude to rewrite the draft listings? Your edits to drafts will be replaced.')">
+      <button class="btn btn-sm">Regenerate listings</button></form>
+    {% endif %}
+    <form method="post" action="/items/{{ item.id }}/delete" onsubmit="return confirm('Delete this item and its photos? This cannot be undone.')">
+      <button class="btn btn-sm btn-danger">Delete item</button></form>
+  </div>
+</section>
+
+<script>
+  // Ticking/unticking a site saves the whole form right away (as if you pressed Save)
+  document.querySelectorAll(".platform-toggle").forEach(box => {
+    box.addEventListener("change", () => {
+      if (!document.querySelector(".platform-toggle:checked")) {
+        box.checked = true; alert("Keep at least one site ticked."); return;
+      }
+      const form = document.getElementById("review-form");
+      form.requestSubmit(document.getElementById("save-btn"));
+    });
+  });
+
+  // Show "posting…" and stop double-taps while eBay works
+  document.querySelectorAll(".post-form").forEach(f => f.addEventListener("submit", e => {
+    if (!confirm(f.dataset.confirm)) { e.preventDefault(); return; }
+    f.querySelector("button").disabled = true;
+    f.querySelector(".posting-note").hidden = false;
+  }));
+
+  // While Claude is posting, check every few seconds and refresh when something changes
+  {% if listings.values()|selectattr("status", "in", ["posting"])|list %}
+  (async () => {
+    let last = null;
+    while (true) {
+      await new Promise(r => setTimeout(r, 4000));
+      try {
+        const now = JSON.stringify(await (await fetch("/items/{{ item.id }}/status.json")).json());
+        if (last && now !== last) { location.reload(); return; }
+        last = now;
+      } catch (e) {}
+    }
+  })();
+  {% endif %}
+
+  // Live character counter for titles (eBay limit is 80)
+  document.querySelectorAll("input.counted").forEach(el => {
+    const out = el.parentElement.querySelector(".counter");
+    const max = el.dataset.max;
+    const update = () => {
+      out.textContent = el.value.length + (max ? " / " + max : "") + " characters";
+      out.classList.toggle("over", Boolean(max) && el.value.length > Number(max));
+    };
+    el.addEventListener("input", update); update();
+  });
+</script>
+{% endblock %}

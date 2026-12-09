@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}New item · Crosslister{% endblock %}
+{% block content %}
+<h1>New item</h1>
+<form method="post" action="/items" enctype="multipart/form-data" class="card" id="upload-form">
+  <div class="field-label">Photos <span class="muted" id="count"></span></div>
+
+  <!-- Two ways to add photos. Each one ADDS to the set below instead of replacing it. -->
+  <div class="add-photos">
+    <label class="dropzone" for="camera">
+      <span class="big-icon">📷</span><span>Take photo</span>
+    </label>
+    <label class="dropzone" for="library">
+      <span class="big-icon">🖼️</span><span>Choose photos</span>
+    </label>
+  </div>
+  <!-- capture="environment" tells the phone to open the back camera straight away -->
+  <input type="file" id="camera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="library" accept="image/*,.heic,.heif" multiple hidden>
+
+  <div id="previews" class="previews"></div>
+  <p id="main-hint" class="muted small" hidden>Tap a photo to make it the main one (only the main photo gets its background removed). Tap × to remove one.</p>
+
+  <div class="field-label">Sell on</div>
+  <div class="platform-checks">
+    {% for p in platforms %}
+    <label class="check"><input type="checkbox" name="platforms" value="{{ p }}" checked> {{ PLATFORM_NAMES[p] }}</label>
+    {% endfor %}
+  </div>
+
+  <label class="field-label" for="notes">Notes <span class="muted">(optional)</span></label>
+  <textarea id="notes" name="notes" rows="4" placeholder="Size, flaws, what you paid, measurements, anything the photos don't show"></textarea>
+
+  <p id="upload-error" class="alert alert-bad" hidden></p>
+  <button class="btn btn-primary btn-block" id="submit">Create listing</button>
+</form>
+
+<script>
+  // The photos picked so far live in this list. The browser's file inputs only remember
+  // the LAST pick, so we copy each pick in here and then empty the input.
+  let photos = [];
+  let mainIndex = 0;
+  const previews = document.getElementById("previews");
+
+  function addFiles(fileList) {
+    const wasEmpty = photos.length === 0;
+    photos.push(...fileList);
+    if (wasEmpty) mainIndex = 0; // first photo is main until you pick another
+    render();
+  }
+
+  ["camera", "library"].forEach(id => {
+    const input = document.getElementById(id);
+    input.addEventListener("change", () => {
+      addFiles([...input.files]);
+      input.value = ""; // reset so taking another photo fires "change" again
+    });
+  });
+
+  function render() {
+    previews.innerHTML = "";
+    photos.forEach((file, i) => {
+      const box = document.createElement("div");
+      box.className = "preview" + (i === mainIndex ? " is-main" : "");
+
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.className = "preview-pick";
+      pick.setAttribute("aria-label", "Make photo " + (i + 1) + " the main photo");
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(file);
+      img.onerror = () => { pick.textContent = file.name; }; // HEIC can't preview in some browsers
+      pick.appendChild(img);
+      pick.onclick = () => { mainIndex = i; render(); };
+      box.appendChild(pick);
+
+      if (i === mainIndex) {
+        const tag = document.createElement("span");
+        tag.className = "main-tag"; tag.textContent = "MAIN";
+        box.appendChild(tag);
+      }
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "preview-remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", "Remove photo " + (i + 1));
+      remove.onclick = () => {
+        photos.splice(i, 1);
+        if (mainIndex === i) mainIndex = 0;       // removed the main one: first photo takes over
+        else if (mainIndex > i) mainIndex -= 1;   // keep pointing at the same photo
+        render();
+      };
+      box.appendChild(remove);
+
+      previews.appendChild(box);
+    });
+    document.getElementById("count").textContent = photos.length ? "(" + photos.length + ")" : "";
+    document.getElementById("main-hint").hidden = photos.length === 0;
+  }
+
+  // We send the form ourselves (instead of the browser's normal submit) so we can
+  // include every photo from our list.
+  document.getElementById("upload-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errorBox = document.getElementById("upload-error");
+    errorBox.hidden = true;
+    if (!photos.length) { errorBox.textContent = "Add at least one photo first."; errorBox.hidden = false; return; }
+    const chosen = [...document.querySelectorAll("input[name=platforms]:checked")].map(c => c.value);
+    if (!chosen.length) { errorBox.textContent = "Tick at least one site to sell on."; errorBox.hidden = false; return; }
+
+    const b = document.getElementById("submit");
+    b.disabled = true;
+    b.textContent = "Uploading " + photos.length + " photo" + (photos.length > 1 ? "s" : "") + "…";
+
+    const data = new FormData();
+    photos.forEach(f => data.append("photos", f, f.name || "photo.jpg"));
+    data.append("main_index", mainIndex);
+    chosen.forEach(p => data.append("platforms", p));
+    data.append("notes", document.getElementById("notes").value);
+
+    try {
+      const res = await fetch("/items", { method: "POST", body: data });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Upload failed (" + res.status + ")");
+      window.location = res.url; // the server sends us on to the new item's page
+    } catch (err) {
+      errorBox.textContent = err.message + ". Your photos are still here, so try again.";
+      errorBox.hidden = false;
+      b.disabled = false; b.textContent = "Create listing";
+    }
+  });
+</script>
+{% endblock %}

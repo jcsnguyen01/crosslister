@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="post" action="/login" class="card narrow">
+  <h1>Enter passcode</h1>
+  {% if error %}<p class="alert alert-bad">{{ error }}</p>{% endif %}
+  <input type="password" name="passcode" inputmode="numeric" autocomplete="current-password" autofocus required>
+  <button class="btn btn-primary btn-block">Unlock</button>
+</form>
+{% endblock %}

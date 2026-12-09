@@ -1,0 +1,11 @@
+{# The money fields of a sale. `f` is the sale being edited, or None for a new one. #}
+<div class="sale-grid">
+  <label>Sold for ($) <input name="price" inputmode="decimal" value="{{ '%.2f'|format(f.price) if f else sold_price }}" required></label>
+  <label>Date <input type="date" name="sold_on" value="{{ f.sold_on.isoformat() if f else today }}"></label>
+  <label>Buyer paid for shipping ($) <input name="shipping_charged" inputmode="decimal" value="{{ '%.2f'|format(f.shipping_charged) if f and f.shipping_charged else '' }}" placeholder="0"></label>
+  <label>Fees ($) <input name="fees" inputmode="decimal" value="{{ '%.2f'|format(f.fees) if f and f.fees else '' }}" placeholder="from the sale page"></label>
+  <label>You paid for the label ($) <input name="shipping_cost" inputmode="decimal" value="{{ '%.2f'|format(f.shipping_cost) if f and f.shipping_cost else '' }}" placeholder="0"></label>
+  <label>You paid for the item ($) <input name="item_cost" inputmode="decimal" value="{{ '%.2f'|format(f.item_cost) if f and f.item_cost else '' }}" placeholder="0"></label>
+</div>
+<label>Notes <input name="notes" value="{{ f.notes if f else '' }}" placeholder="Buyer, order number… (optional)"></label>
+<p class="muted small">Not sure of the fees or shipping yet? Leave them blank and fill them in later.</p>

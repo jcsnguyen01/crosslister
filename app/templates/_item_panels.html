@@ -1,0 +1,118 @@
+{# Post panel and Sold panel: shown above the editing sections once an item is approved #}
+{# ---------- Posting ---------- #}
+<section class="card post-panel" id="post">
+  <h2>Post</h2>
+  <p class="muted small">Nothing goes online without your OK: eBay posts when you press its button; Depop,
+    Grailed and Facebook are posted by Claude from your Chrome after you OK the list in chat.</p>
+
+  {% set el = listings.get("ebay") %}
+  {% if el %}
+  <div class="post-site">
+    <h3>eBay <span class="chip chip-{{ el.status }}">{{ el.status|status }}</span></h3>
+    <p class="muted small">Posts to <strong>{% if ebay_env == "sandbox" %}the sandbox (test site){% else %}real eBay{% endif %}</strong>
+      · <a href="/settings/ebay">eBay settings</a></p>
+    {% if el.post_error and el.status == "approved" %}<p class="alert alert-bad small">Last try failed: {{ el.post_error }}</p>{% endif %}
+    {% if el.status == "to_delist" %}
+      <p class="alert alert-bad small">Still live on eBay but should come down{% if el.post_error %}: {{ el.post_error }}{% endif %}</p>
+      <div class="btn-row">
+        <form method="post" action="/items/{{ item.id }}/ebay/end"><button class="btn btn-danger">End eBay listing now</button></form>
+        <form method="post" action="/items/{{ item.id }}/listing/ebay/removed"><button class="btn btn-sm">I ended it on eBay myself</button></form>
+      </div>
+    {% elif el.status == "sold" %}
+      <p class="small">Sold here.</p>
+    {% elif el.status == "listed" %}
+      <div class="btn-row">
+        <a class="btn" href="{{ el.url }}" target="_blank" rel="noopener">View on eBay ↗</a>
+        <form method="post" action="/items/{{ item.id }}/ebay/end" onsubmit="return confirm('End this eBay listing now?')">
+          <button class="btn btn-danger">End eBay listing</button></form>
+      </div>
+    {% elif el.status == "delisted" and item.status != "approved" %}
+      <p class="muted small">Taken down.</p>
+    {% elif el.status == "delisted" %}
+      <form method="post" action="/items/{{ item.id }}/ebay/relist"><button class="btn">Get ready to post again</button></form>
+    {% elif ebay_missing %}
+      <p>eBay isn't set up yet: {{ ebay_missing|join("; ") }}. <a href="/settings/ebay">Set it up →</a></p>
+    {% elif item.status != "approved" or el.status != "approved" %}
+      <p class="muted">Approve the item first, then you can post it.</p>
+    {% else %}
+      <form method="post" action="/items/{{ item.id }}/ebay/post" class="post-form"
+        data-confirm="Post this to {% if ebay_env == "sandbox" %}the eBay sandbox (test){% else %}REAL eBay, live for buyers{% endif %} at ${{ '%.2f'|format(el.price or 0) }}?">
+        <button class="btn btn-primary">Post to eBay</button>
+        <span class="muted small posting-note" hidden>Uploading photos and posting… this takes up to a minute.</span>
+      </form>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% for site in claude_sites %}{% set bl = listings.get(site) %}{% if bl %}
+  <div class="post-site">
+    <h3>{{ PLATFORM_NAMES[site] }} <span class="chip chip-{{ bl.status }}">{{ bl.status|status }}</span></h3>
+    {% if bl.post_error and bl.status == "approved" %}<p class="alert alert-bad small">Last try: {{ bl.post_error }}</p>{% endif %}
+    {% if bl.status == "listed" %}
+      {% if bl.url %}<a class="btn" href="{{ bl.url }}" target="_blank" rel="noopener">View on {{ PLATFORM_NAMES[site] }} ↗</a>{% endif %}
+    {% elif bl.status == "sold" %}
+      <p class="small">Sold here.</p>
+    {% elif bl.status == "to_delist" %}
+      <p class="alert alert-warn small">Still live: needs taking down. Tell Claude <strong>"remove my sold listings"</strong>, or delete it yourself
+        {% if bl.url %}(<a href="{{ bl.url }}" target="_blank" rel="noopener">open it ↗</a>){% endif %} and press:</p>
+      <form method="post" action="/items/{{ item.id }}/listing/{{ site }}/removed"><button class="btn btn-sm">It's been removed</button></form>
+    {% elif bl.status == "delisted" %}
+      {% if item.status == "approved" %}
+      <form method="post" action="/items/{{ item.id }}/listing/{{ site }}/relist"><button class="btn btn-sm">Put back in the posting queue</button></form>
+      {% else %}<p class="muted small">Taken down.</p>{% endif %}
+    {% elif bl.status == "posting" %}
+      <p class="alert alert-ok small">{{ bl.post_note or "Claude is posting this now" }}</p>
+      <form method="post" action="/items/{{ item.id }}/listing/{{ site }}/reset"><button class="btn btn-sm">Put back in the queue</button></form>
+    {% elif item.status != "approved" or bl.status != "approved" %}
+      <p class="muted">Approve the item first.</p>
+    {% else %}
+      <p class="small">In the posting queue. Tell Claude <strong>"post my listings"</strong> and it posts this from your Chrome after you OK the list.</p>
+    {% endif %}
+    {% if bl.status in ["approved", "posting"] %}
+    <details class="small"><summary>Posted it yourself?</summary>
+      <form method="post" action="/items/{{ item.id }}/listing/{{ site }}/mark-posted" class="stack">
+        <input name="url" placeholder="Listing link (optional)"><button class="btn btn-sm">Mark as posted</button></form>
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}{% endfor %}
+</section>
+
+{# ---------- Sold / take down ---------- #}
+<section class="card" id="sold">
+  {% if sale %}
+  <h2>Sold on {{ PLATFORM_NAMES.get(sale.platform, "another site") }} 🎉</h2>
+  <p><strong>Profit {{ sale.profit|money or "$0" }}</strong> <span class="muted small">· {{ sale.sold_on.strftime("%b %-d, %Y") }}{% if sale.source == "email" %} · from the sale email{% elif sale.source == "ebay" %} · from eBay{% endif %} · <a href="/sales">All sales</a></span></p>
+  <details class="small"><summary>Edit the numbers (fees, shipping…)</summary>
+    <form method="post" action="/items/{{ item.id }}/sale" class="sale-form">
+      {% set f = sale %}{% include "_sale_fields.html" %}
+      <button class="btn btn-primary">Save</button>
+    </form>
+    <form method="post" action="/items/{{ item.id }}/sale/undo" onsubmit="return confirm('Remove this sale and put the item back on sale? Sites it was taken down from stay down.')">
+      <button class="btn btn-sm btn-danger">Undo sale (mistake / cancelled)</button></form>
+  </details>
+  {% elif item.status == "removed" %}
+  <h2>Taken down</h2>
+  <p class="muted small">Not for sale. Any listing still marked "to_delist" above still needs removing.</p>
+  <form method="post" action="/items/{{ item.id }}/back-on-sale"><button class="btn">Put back on sale</button></form>
+  {% elif item.status == "approved" %}
+  <h2>Sold it?</h2>
+  <p class="muted small">Records the sale and takes it down everywhere else: eBay ends right away; Depop, Grailed and Facebook
+    get queued for Claude to remove. Do this as soon as it sells so nobody else buys it.</p>
+  <form method="post" action="/items/{{ item.id }}/sold" class="sale-form"
+    onsubmit="return confirm('Mark as sold and take it down everywhere else?')">
+    <label>Sold on
+      <select name="platform">
+        {% for p in platforms %}{% set l = listings.get(p) %}{% if l %}
+        <option value="{{ p }}" {% if p == sold_default %}selected{% endif %}>{{ PLATFORM_NAMES[p] }}{% if l.status != "listed" %} (not posted){% endif %}</option>
+        {% endif %}{% endfor %}
+        <option value="other">Somewhere else</option>
+      </select></label>
+    {% set f = None %}{% include "_sale_fields.html" %}
+    <button class="btn btn-primary">Sold it</button>
+  </form>
+  <hr>
+  <form method="post" action="/items/{{ item.id }}/take-down" onsubmit="return confirm('Take this down from every site without recording a sale?')">
+    <button class="btn btn-sm">Not selling it any more: take it down everywhere</button></form>
+  {% endif %}
+</section>

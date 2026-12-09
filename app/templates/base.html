@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  {# Saved to the home screen, it opens full-screen like an app, with our icon #}
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Crosslister">
+  <meta name="theme-color" content="#0d0e10">
+  <link rel="apple-touch-icon" href="/static/icon-180.png">
+  <link rel="icon" type="image/png" href="/static/icon-192.png">
+  <link rel="manifest" href="/static/manifest.json">
+  <title>{% block title %}Crosslister{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css?v=6">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  {% set path = request.url.path %}
+  <header class="topbar">
+    <a href="/" class="brand">Crosslister</a>
+    {% if request.session.get("ok") %}
+    {% set counts = nav_counts() %}
+    <nav class="tabbar" aria-label="Main">
+      <a href="/" class="tab {% if path == '/' or path.startswith('/items') %}active{% endif %}">
+        <span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18"/></svg></span><span class="tab-label">Inventory</span></a>
+      <a href="/post" class="tab {% if path.startswith('/post') %}active{% endif %}">
+        <span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          {% if counts.post %}<span class="tab-badge">{{ counts.post }}</span>{% endif %}</span><span class="tab-label">Post</span></a>
+      <a href="/new" class="tab tab-new {% if path == '/new' %}active{% endif %}" aria-label="New item">
+        <span class="tab-plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="tab-label">New item</span></a>
+      <a href="/sales" class="tab {% if path.startswith('/sales') %}active{% endif %}">
+        <span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-7M22 19H2"/></svg></span><span class="tab-label">Sales</span></a>
+      <a href="/settings" class="tab {% if path.startswith('/settings') %}active{% endif %}">
+        <span class="tab-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span><span class="tab-label">Settings</span></a>
+    </nav>
+    {% endif %}
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

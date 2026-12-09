@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Edit photo · Crosslister{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Edit photo {{ photo.position + 1 }} <span class="muted">of {{ count }}</span>{% if photo.is_main %} <span class="badge badge-approved">Main</span>{% endif %}</h1>
+  <a href="/items/{{ item.id }}#photos" class="muted">← Back to item</a>
+</div>
+
+{# ---------- Normal editor ---------- #}
+<section class="card" id="editor">
+  <div class="editor-images {% if photo.cutout_filename %}two{% endif %}">
+    <figure>
+      <img src="/media/{{ photo.filename }}?v={{ photo.version }}" alt="Photo {{ photo.position + 1 }}">
+      {% if photo.cutout_filename %}<figcaption>Original</figcaption>{% endif %}
+    </figure>
+    {% if photo.cutout_filename %}
+    <figure>
+      <img src="/media/{{ photo.cutout_filename }}?v={{ photo.version }}" alt="White background version">
+      <figcaption>White background</figcaption>
+    </figure>
+    {% endif %}
+  </div>
+
+  <form method="post" action="/items/{{ item.id }}/photos/{{ photo.id }}/edit" class="editor-tools" id="tools">
+    <button name="action" value="rotate_left" class="btn"><span class="tool-icon">↺</span>Rotate left</button>
+    <button name="action" value="rotate_right" class="btn"><span class="tool-icon">↻</span>Rotate right</button>
+    <button name="action" value="flip" class="btn"><span class="tool-icon">⇋</span>Flip</button>
+    <button type="button" class="btn" id="open-crop"><span class="tool-icon">⛶</span>Crop</button>
+    <button name="action" value="darker" class="btn" {% if photo.brightness <= 0.5 %}disabled{% endif %}><span class="tool-icon">◐</span>Darker</button>
+    <button name="action" value="brighter" class="btn" {% if photo.brightness >= 2.0 %}disabled{% endif %}><span class="tool-icon">☀</span>Brighter</button>
+    <button name="action" value="reset" class="btn tool-wide" {% if not photo.edited %}disabled{% endif %}><span class="tool-icon">⟲</span>Reset all edits</button>
+  </form>
+  <p class="muted small">
+    {% set pct = ((photo.brightness - 1) * 100)|round|int %}
+    {% if photo.edited %}Edited{% if photo.cropped %} · cropped{% endif %}{% if pct %} · brightness {{ "%+d"|format(pct) }}%{% endif %}. {% endif %}
+    Your original is always kept, so Reset gets it back exactly.
+    {% if photo.cutout_filename %}Rotate, flip and brightness apply to both versions. Crop only changes the original, because the white-background version is already trimmed to the item automatically.{% endif %}
+  </p>
+  <a href="/items/{{ item.id }}#photos" class="btn btn-primary btn-block">Done</a>
+</section>
+
+{# ---------- Crop screen (shown when you tap Crop) ---------- #}
+<section class="card" id="crop-panel" hidden>
+  <h2>Crop</h2>
+  <p class="muted small">Drag the box to move it. Drag a corner to resize it.</p>
+  <div class="crop-wrap">
+    <div class="crop-stage" id="stage">
+      <img id="crop-img" alt="Whole photo" draggable="false">
+      <div class="crop-box" id="box">
+        <span class="crop-handle nw" data-h="nw"></span><span class="crop-handle ne" data-h="ne"></span>
+        <span class="crop-handle sw" data-h="sw"></span><span class="crop-handle se" data-h="se"></span>
+      </div>
+    </div>
+  </div>
+  <form method="post" action="/items/{{ item.id }}/photos/{{ photo.id }}/edit" id="crop-form">
+    <input type="hidden" name="action" value="crop">
+    <input type="hidden" name="x"><input type="hidden" name="y"><input type="hidden" name="w"><input type="hidden" name="h">
+    <div class="crop-buttons">
+      <button type="button" class="btn" id="crop-square">Square</button>
+      <button type="button" class="btn" id="crop-all">Whole photo</button>
+      <button type="button" class="btn" id="crop-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save crop</button>
+    </div>
+  </form>
+</section>
+
+<script>
+  // Stop double-taps sending two edits while the page reloads
+  document.getElementById("tools").addEventListener("submit", () => {
+    setTimeout(() => document.querySelectorAll("#tools button").forEach(b => b.disabled = true), 0);
+  });
+
+  // ----- Crop -----
+  // The box position is kept as fractions (0 to 1) of the photo, which is what the server expects.
+  const editor = document.getElementById("editor"), panel = document.getElementById("crop-panel");
+  const stage = document.getElementById("stage"), box = document.getElementById("box"), img = document.getElementById("crop-img");
+  const MIN = 0.05;
+  let r = { x: {{ photo.crop_x }}, y: {{ photo.crop_y }}, w: {{ photo.crop_w }}, h: {{ photo.crop_h }} };
+  const saved = { ...r };
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+  function draw() {
+    box.style.left = r.x * 100 + "%"; box.style.top = r.y * 100 + "%";
+    box.style.width = r.w * 100 + "%"; box.style.height = r.h * 100 + "%";
+  }
+
+  document.getElementById("open-crop").onclick = () => {
+    img.src = "/items/{{ item.id }}/photos/{{ photo.id }}/uncropped.jpg?v={{ photo.version }}";
+    editor.hidden = true; panel.hidden = false; draw();
+  };
+  document.getElementById("crop-cancel").onclick = () => { r = { ...saved }; panel.hidden = true; editor.hidden = false; };
+  document.getElementById("crop-all").onclick = () => { r = { x: 0, y: 0, w: 1, h: 1 }; draw(); };
+  document.getElementById("crop-square").onclick = () => {
+    // Biggest centred square: account for the photo's shape (it isn't square itself)
+    const ratio = img.naturalWidth / img.naturalHeight;
+    if (ratio >= 1) { r = { w: 1 / ratio, h: 1, x: (1 - 1 / ratio) / 2, y: 0 }; }
+    else { r = { w: 1, h: ratio, x: 0, y: (1 - ratio) / 2 }; }
+    draw();
+  };
+
+  let drag = null;
+  stage.addEventListener("pointerdown", e => {
+    const handle = e.target.dataset.h;
+    if (!handle && e.target !== box) return;
+    e.preventDefault();
+    drag = { h: handle || "move", sx: e.clientX, sy: e.clientY, start: { ...r } };
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const b = stage.getBoundingClientRect();
+    const dx = (e.clientX - drag.sx) / b.width, dy = (e.clientY - drag.sy) / b.height;
+    let { x, y, w, h } = drag.start;
+    if (drag.h === "move") {
+      x = clamp(x + dx, 0, 1 - w); y = clamp(y + dy, 0, 1 - h);
+    } else {
+      if (drag.h.includes("w")) { const nx = clamp(x + dx, 0, x + w - MIN); w += x - nx; x = nx; }
+      if (drag.h.includes("e")) { w = clamp(w + dx, MIN, 1 - x); }
+      if (drag.h.includes("n")) { const ny = clamp(y + dy, 0, y + h - MIN); h += y - ny; y = ny; }
+      if (drag.h.includes("s")) { h = clamp(h + dy, MIN, 1 - y); }
+    }
+    r = { x, y, w, h }; draw();
+  });
+  const endDrag = () => { drag = null; };
+  stage.addEventListener("pointerup", endDrag);
+  stage.addEventListener("pointercancel", endDrag);
+
+  document.getElementById("crop-form").addEventListener("submit", e => {
+    const fields = e.target.elements; // (not form.action: that's the form's own URL setting)
+    if (r.x <= 0.001 && r.y <= 0.001 && r.w >= 0.999 && r.h >= 0.999) fields["action"].value = "uncrop";
+    ["x", "y", "w", "h"].forEach(k => fields[k].value = r[k].toFixed(4));
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Sales · Crosslister{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Sales <span class="muted">({{ total.count }})</span></h1>
+  <a href="/sales.csv" class="btn btn-sm">Download spreadsheet</a>
+</div>
+
+{% if msg %}<p class="alert {% if msg.startswith("Couldn't") %}alert-bad{% else %}alert-ok{% endif %}">{{ msg }}</p>{% endif %}
+
+<section class="card callout">
+  <p><strong>Bring sales in automatically</strong><br>
+    <span class="muted small">Tell Claude <strong>"check my sales"</strong>: it reads your Depop, Grailed and Facebook
+      sale emails, matches them to your items, and records them after your OK.</span></p>
+  <form method="post" action="/sales/import-ebay"><button class="btn btn-sm">Check eBay now</button></form>
+</section>
+
+{% if years|length > 1 %}
+<p class="chips">
+  <a class="chip {% if not year %}chip-approved{% endif %}" href="/sales">All time</a>
+  {% for y in years %}<a class="chip {% if year == y %}chip-approved{% endif %}" href="/sales?year={{ y }}">{{ y }}</a>{% endfor %}
+</p>
+{% endif %}
+
+<section class="stat-row">
+  <div class="card stat"><div class="stat-label">Profit{% if year %} in {{ year }}{% endif %}</div><div class="stat-value">{{ total.profit|money or "$0" }}</div></div>
+  <div class="card stat"><div class="stat-label">Sales total</div><div class="stat-value">{{ total.revenue|money or "$0" }}</div></div>
+  {% if not year %}<div class="card stat"><div class="stat-label">Profit this month</div><div class="stat-value">{{ month.profit|money or "$0" }}</div>
+    <div class="muted small">{{ month.count }} sold</div></div>{% endif %}
+</section>
+
+{% if not rows %}
+<div class="card empty"><p>No sales yet. When something sells, tell Claude "check my sales", or open the item and press <strong>Sold it</strong>.</p></div>
+{% else %}
+<section class="card">
+  <h2>By site</h2>
+  <table class="table">
+    <thead><tr><th>Site</th><th>Sold</th><th>Sales</th><th>Fees</th><th>Profit</th></tr></thead>
+    <tbody>
+    {% for p, t in by_platform.items() %}{% if t.count %}
+      <tr><td>{{ names[p] }}</td><td>{{ t.count }}</td><td>{{ t.revenue|money }}</td><td>{{ t.fees|money }}</td><td><strong>{{ t.profit|money }}</strong></td></tr>
+    {% endif %}{% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">Profit = what the buyer paid − fees − shipping you paid − what you paid for the item.</p>
+</section>
+
+<div class="item-list">
+{% for r in rows %}{% set x = r.sale %}
+  <a class="item-row card" href="{% if x.item_id %}/items/{{ x.item_id }}#sold{% else %}/sales/{{ x.id }}{% endif %}">
+    <div class="item-row-body">
+      <div class="item-row-title">{{ r.title }}</div>
+      <div class="item-row-meta">
+        <span class="chip chip-sold">{{ names[x.platform].split(" ")[0] }}</span>
+        <strong>{{ (x.price + x.shipping_charged)|money }}</strong>
+        <span class="muted">profit {{ x.profit|money }}</span>
+        <span class="muted">{{ x.sold_on.strftime("%b %-d, %Y") }}</span>
+      </div>
+      <div class="chips">
+        {% if x.source == "email" %}<span class="chip chip-listed">from sale email</span>{% elif x.source == "ebay" %}<span class="chip chip-listed">from eBay</span>{% endif %}
+        {% if not x.item_id %}<span class="chip">not in Crosslister</span>{% endif %}
+      </div>
+      {% if not x.fees %}<div class="muted small">No fees entered yet</div>{% endif %}
+      {% if not x.item_cost %}<div class="muted small">Tap to add what you paid for it</div>{% endif %}
+    </div>
+  </a>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

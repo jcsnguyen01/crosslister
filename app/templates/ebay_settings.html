@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}eBay settings · Crosslister{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>eBay settings</h1>
+  <a href="/" class="muted">← All items</a>
+</div>
+
+{% if msg %}<p class="alert alert-ok">{{ msg }}</p>{% endif %}
+{% if err %}<p class="alert alert-bad">{{ err }}</p>{% endif %}
+
+<section class="card">
+  <h2>Posting to:
+    {% if env == "sandbox" %}<span class="chip chip-draft">eBay sandbox (test)</span>
+    {% else %}<span class="chip chip-listed">real eBay</span>{% endif %}
+  </h2>
+  {% if env == "sandbox" %}
+  <p class="muted small">The sandbox is eBay's fake test site. Nothing posted there is real and nobody can buy it.
+    When it all works, set <code>EBAY_POST_TO=production</code> in .env and restart the app.</p>
+  {% else %}
+  <p class="muted small">Listings you post are <strong>real and live</strong>. To go back to testing, set <code>EBAY_POST_TO=sandbox</code> in .env.</p>
+  {% endif %}
+  {% if missing %}
+  <p><strong>Still to do:</strong></p>
+  <ul>{% for m in missing %}<li>{{ m }}</li>{% endfor %}</ul>
+  {% else %}
+  <p class="alert alert-ok">Ready to post. Approve an item, then press "Post to eBay" on it.</p>
+  {% endif %}
+  {% if not comps_ok %}
+  <p class="muted small">Tip: production keys (EBAY_CLIENT_ID / SECRET) also turn on price comps and automatic category suggestions.</p>
+  {% endif %}
+</section>
+
+{# ---------- Step 1: keys ---------- #}
+<section class="card">
+  <h2>1. Keys</h2>
+  {% if keys_missing %}
+  <p>Add these to your <code>.env</code> file, then restart the app:</p>
+  <ul>{% for k in keys_missing %}<li><code>{{ k }}</code></li>{% endfor %}</ul>
+  <p class="muted small">The README explains where to find them on developer.ebay.com.</p>
+  {% else %}
+  <p>✓ Keys found in .env</p>
+  {% endif %}
+</section>
+
+{# ---------- Step 2: connect ---------- #}
+{% if not keys_missing %}
+<section class="card">
+  <h2>2. Connect your eBay account</h2>
+  {% if connected %}
+  <p>✓ Connected{% if acc.connected_at %} on {{ acc.connected_at.strftime("%b %d, %Y") }}{% endif %}.
+    {% if acc.refresh_expires %}<span class="muted small">eBay asks you to reconnect after about 18 months ({{ acc.refresh_expires.strftime("%b %Y") }}).</span>{% endif %}</p>
+  <form method="post" action="/settings/ebay/disconnect" onsubmit="return confirm('Disconnect eBay from this app?')">
+    <button class="btn btn-sm">Disconnect</button></form>
+  {% else %}
+  <p>You'll sign in on <strong>eBay's own page</strong> and approve this app. Crosslister never sees your eBay password.
+    {% if env == "sandbox" %}Use your <strong>sandbox test user</strong>, not your real eBay login.{% endif %}</p>
+  <a href="/ebay/connect" class="btn btn-primary">Connect eBay</a>
+  <details class="small">
+    <summary>Ended up on an eBay "thank you" page instead of back here?</summary>
+    <p>Copy the whole web address from that page's address bar and paste it here:</p>
+    <form method="post" action="/ebay/paste">
+      <input name="url" placeholder="https://…?code=…" required>
+      <button class="btn btn-sm">Finish connecting</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+
+{# ---------- Step 3: policies ---------- #}
+{% if connected %}
+<section class="card">
+  <h2>3. Shipping, payment and return policies</h2>
+  <p class="muted small">eBay attaches these to every listing. You make them once in eBay
+    ({% if env == "sandbox" %}or use the test button below{% else %}Seller Hub → Account → Business policies{% endif %}).
+    Pick a shipping policy with a flat rate or free shipping; calculated shipping also needs package weights, which Crosslister doesn't send yet.</p>
+  {% if policy_error %}
+  <p class="alert alert-warn">eBay said: {{ policy_error }}</p>
+  <form method="post" action="/settings/ebay/opt-in"><button class="btn btn-sm">Turn on business policies</button></form>
+  {% endif %}
+  {% if policies %}
+  <form method="post" action="/settings/ebay/policies" class="stack">
+    {% for kind, field, label, current in [
+      ("fulfillment", "fulfillment", "Shipping", acc.fulfillment_policy_id),
+      ("payment", "payment", "Payment", acc.payment_policy_id),
+      ("return", "returns", "Returns", acc.return_policy_id)] %}
+    <label>{{ label }}
+      <select name="{{ field }}">
+        <option value="">— pick one —</option>
+        {% for p in policies[kind] %}
+        <option value="{{ p.id }}" {% if p.id == current %}selected{% endif %}>{{ p.name }}</option>
+        {% endfor %}
+      </select>
+      {% if not policies[kind] %}<span class="muted small">None yet.</span>{% endif %}
+    </label>
+    {% endfor %}
+    <button class="btn btn-primary">Save policies</button>
+  </form>
+  {% endif %}
+  {% if env == "sandbox" %}
+  <form method="post" action="/settings/ebay/test-policies">
+    <button class="btn btn-sm">Make test policies for me (sandbox only)</button></form>
+  {% endif %}
+</section>
+
+{# ---------- Step 4: location ---------- #}
+<section class="card">
+  <h2>4. Where items ship from</h2>
+  {% if acc.location_key %}<p>✓ Saved. Fill this in again to change it.</p>{% endif %}
+  <p class="muted small">eBay requires a state, ZIP and phone number. Buyers only see the city and state.</p>
+  <form method="post" action="/settings/ebay/location" class="stack">
+    <label>City <input name="city" required autocomplete="address-level2"></label>
+    <label>State (2 letters) <input name="state" required maxlength="2" autocomplete="address-level1"></label>
+    <label>ZIP code <input name="postal_code" required inputmode="numeric" autocomplete="postal-code"></label>
+    <label>Phone <input name="phone" required type="tel" autocomplete="tel"></label>
+    <button class="btn btn-primary">Save location</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

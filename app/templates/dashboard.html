@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block head %}
+{% if rows|selectattr("item.status", "equalto", "processing")|list %}<meta http-equiv="refresh" content="5">{% endif %}
+{% endblock %}
+{% block content %}
+<h1>Inventory</h1>
+
+{% if msg %}<p class="alert {% if msg.startswith("Couldn't") %}alert-bad{% else %}alert-ok{% endif %}">{{ msg }}</p>{% endif %}
+
+{% if total %}
+<section class="stat-row scroll">
+  <div class="card stat"><div class="stat-label">For sale</div><div class="stat-value">{{ stats.for_sale }}</div>
+    <div class="stat-sub">{{ stats.live }} live on a site</div></div>
+  <div class="card stat"><div class="stat-label">Listed value</div><div class="stat-value">{{ stats.value|money or "$0" }}</div>
+    <div class="stat-sub">asking prices</div></div>
+  <a class="card stat stat-link" href="/sales"><div class="stat-label">Profit this month</div><div class="stat-value">{{ stats.profit_month|money or "$0" }}</div>
+    <div class="stat-sub">{{ stats.sold_month }} sold</div></a>
+  <div class="card stat"><div class="stat-label">Drafts</div><div class="stat-value">{{ stats.drafts }}</div>
+    <div class="stat-sub">need your review</div></div>
+</section>
+{% endif %}
+
+{% if to_remove %}
+<section class="card takedown-card callout">
+  <p><strong>{{ to_remove }} listing{{ "s" if to_remove != 1 }} to take down</strong><br>
+    <span class="muted small">Sold elsewhere but still live. Tell Claude "remove my sold listings".</span></p>
+  <a href="/post" class="btn btn-sm">View</a>
+</section>
+{% endif %}
+
+{% if waiting.values()|sum %}
+<section class="card callout">
+  <p><strong>Ready to post</strong>
+    {% for site, n in waiting.items() %}{% if n %}<span class="chip chip-approved">{{ n }} {{ PLATFORM_NAMES[site].split(" ")[0] }}</span> {% endif %}{% endfor %}<br>
+    <span class="muted small">Tell Claude "post my listings" on your Mac.</span></p>
+  <a href="/post" class="btn btn-sm">View</a>
+</section>
+{% endif %}
+
+{% if not total %}
+<div class="card empty">
+  <p>No items yet.</p>
+  <a href="/new" class="btn btn-primary">Add your first item</a>
+</div>
+{% else %}
+<div class="toolbar">
+  <div class="filters">
+    {% for key, (label, _) in filters.items() %}
+    <a class="filter {% if f == key %}active{% endif %}" href="/?f={{ key }}">{{ label }}<span class="count">{{ counts[key] }}</span></a>
+    {% endfor %}
+  </div>
+  <div class="search">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input type="search" id="search" placeholder="Search brand, size, notes…" autocomplete="off" aria-label="Search items">
+  </div>
+</div>
+
+<div class="item-list" id="items">
+{% for r in rows %}
+  <a class="item-row card" href="/items/{{ r.item.id }}" data-search="{{ r.search }}">
+    {% if r.thumb %}<img src="{{ r.thumb }}" alt="" loading="lazy">{% else %}<div class="thumb-empty"></div>{% endif %}
+    <div class="item-row-body">
+      <div class="item-row-title">{{ r.title }}</div>
+      <div class="item-row-meta">
+        <span class="badge badge-{{ r.item.status }}">{{ {"review": "draft", "approved": "for sale", "removed": "taken down"}.get(r.item.status, r.item.status) }}</span>
+        {% if r.price %}<strong>{{ r.price|money }}</strong>{% endif %}
+        <span class="muted">{{ r.item.created_at.strftime("%b %-d") }}</span>
+      </div>
+      {% if r.listings %}
+      <div class="chips">
+        {% for p in platforms %}{% set l = r.listings.get(p) %}{% if l %}
+        <span class="chip chip-{{ l.status }}" title="{{ PLATFORM_NAMES[p] }}: {{ l.status|status }}">{{ PLATFORM_NAMES[p].split(" ")[0] }} · {{ l.status|status }}</span>
+        {% endif %}{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </a>
+{% endfor %}
+</div>
+<p class="no-results" id="no-results" {% if rows %}hidden{% endif %}>{% if rows %}No items match your search.{% else %}Nothing here yet.{% endif %}</p>
+{% endif %}
+
+<script>
+  // Search filters the items on this page as you type
+  const box = document.getElementById("search");
+  if (box) box.addEventListener("input", () => {
+    const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    document.querySelectorAll("#items .item-row").forEach(el => {
+      const ok = words.every(w => el.dataset.search.includes(w));
+      el.hidden = !ok; if (ok) shown++;
+    });
+    const none = document.getElementById("no-results");
+    none.textContent = "No items match your search.";
+    none.hidden = shown > 0;
+  });
+</script>
+{% endblock %}

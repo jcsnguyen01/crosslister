@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Settings · Crosslister{% endblock %}
+{% block content %}
+<div class="settings-wrap">
+<h1>Settings</h1>
+
+<h2 class="section-title">Selling sites</h2>
+<section class="card settings-list">
+  <a class="settings-link" href="/settings/ebay">
+    <span><strong>eBay</strong><br><span class="muted">Posts through eBay's API ·
+      {% if ebay_ready %}ready ({{ "sandbox test site" if ebay_env == "sandbox" else "real eBay" }}){% else %}not set up yet{% endif %}</span></span>
+    <span class="muted">›</span></a>
+  <div class="settings-link">
+    <span><strong>Depop, Grailed, Facebook</strong><br><span class="muted">Claude posts these from your Chrome. Say "post my listings" to Claude on your Mac.</span></span></div>
+  <a class="settings-link" href="/post">
+    <span><strong>Posting page</strong><br><span class="muted">Everything waiting to post or come down, with copy buttons</span></span>
+    <span class="muted">›</span></a>
+</section>
+
+<h2 class="section-title">Your records</h2>
+<section class="card settings-list">
+  <a class="settings-link" href="/sales.csv">
+    <span><strong>Download sales spreadsheet</strong><br><span class="muted">CSV for Numbers, Excel or Google Sheets</span></span>
+    <span class="muted">↓</span></a>
+</section>
+
+<h2 class="section-title">Access</h2>
+<section class="card settings-list">
+  <div class="settings-link">
+    <span><strong>Passcode</strong><br><span class="muted">
+      {% if passcode_on %}On: phones and browsers need the passcode once.{% else %}Off: anyone on your Wi-Fi or Tailscale can open Crosslister. Set APP_PASSCODE in .env to turn it on.{% endif %}</span></span>
+    <span class="chip {{ 'chip-approved' if passcode_on else 'chip-draft' }}">{{ "On" if passcode_on else "Off" }}</span></div>
+  <div class="settings-link">
+    <span><strong>From anywhere (Tailscale)</strong><br><span class="muted">{% if host %}With Tailscale on, open <code>http://{{ host }}:8000</code> on your phone.
+      Your Mac needs to be awake.{% else %}Tailscale isn't running on this Mac.{% endif %}</span></span></div>
+</section>
+</div>
+{% endblock %}

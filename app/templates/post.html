@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Post · Crosslister{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Ready to post <span class="muted">({{ rows|length }})</span></h1>
+  <a href="/" class="muted">← All items</a>
+</div>
+
+{% if msg %}<p class="alert alert-ok">{{ msg }}</p>{% endif %}
+
+<p class="chips">
+  <a class="chip {% if not site %}chip-approved{% endif %}" href="/post">All</a>
+  {% for key, s in sites.items() %}<a class="chip {% if site == key %}chip-approved{% endif %}" href="/post?site={{ key }}">{{ s.name }}</a>{% endfor %}
+</p>
+
+<details class="card agent-help" {% if not rows and not removals %}hidden{% endif %}>
+  <summary><strong>Instructions for an AI browser</strong> (Polar, Claude in Chrome…)</summary>
+  <ol class="small">
+    <li>Do the <strong>"Take these down first"</strong> items before anything else: open the listing, delete it (check the person OK'd it), then press <strong>It's been removed</strong>.</li>
+    <li>Work through the items below <strong>one at a time</strong>, at a normal human pace.</li>
+    <li>Open the item's sell page (link on each card) in a new tab. You must already be logged in there. <strong>Never type a password</strong>. If you see a login page, stop and ask the person.</li>
+    <li>If you see a captcha, "are you human" check, or a "Forbidden" / blocked page: <strong>stop</strong> and tell the person. Don't try to get around it.</li>
+    <li>Upload the photos in the order shown (first = main photo). They're the files listed under "Photo files", or download them from the thumbnails.</li>
+    <li>Fill each field from the card exactly. For dropdowns pick the closest match; if nothing clearly matches, ask the person.</li>
+    <li>Before pressing the site's Post / Publish button, check the person has OK'd posting this item.</li>
+    <li>After posting, paste the new listing's address into <strong>Mark as posted</strong> on this page and press it.</li>
+  </ol>
+</details>
+
+{% if removals %}
+<h2 class="section-title">Take these down first <span class="muted small">({{ removals|length }})</span></h2>
+<p class="small">These sold somewhere else (or you took them down) but are still live. Remove them before posting anything new, so nobody buys an item you no longer have.</p>
+{% for r in removals %}
+<section class="card takedown-card" id="remove-{{ r.listing_id }}" data-listing-id="{{ r.listing_id }}" data-site="{{ r.site }}">
+  <h3>{{ r.site_name }} · {{ r.title }}</h3>
+  <p class="small">Why: {{ r.why }}{% if r.price %} · listed at {{ r.price|money }}{% endif %} · <a href="/items/{{ r.item_id }}">Item #{{ r.item_id }}</a></p>
+  {% if r.last_error %}<p class="alert alert-bad small">Last try: {{ r.last_error }}</p>{% endif %}
+  <p class="small">{% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noopener">Open the listing ↗</a>{% else %}No link saved: find it in <a href="{{ r.my_listings_url }}" target="_blank" rel="noopener">your {{ r.site_name }} listings ↗</a>{% endif %}
+    and delete it (or mark it sold there).</p>
+  <form method="post" action="/items/{{ r.item_id }}/listing/{{ r.site }}/removed" class="mark-posted">
+    <input type="hidden" name="next" value="/post">
+    <button class="btn btn-primary">It's been removed</button>
+  </form>
+</section>
+{% endfor %}
+{% if rows %}<h2 class="section-title">Ready to post</h2>{% endif %}
+{% endif %}
+
+{% if not rows and not removals %}
+<div class="card empty"><p>Nothing waiting. Approve an item that's ticked for Depop, Grailed or Facebook and it shows up here.</p></div>
+{% endif %}
+
+{% for r in rows %}
+<section class="card post-card" id="listing-{{ r.listing_id }}" data-listing-id="{{ r.listing_id }}" data-site="{{ r.site }}">
+  <h2>{{ r.site_name }} · {{ r.title or r.brand ~ " " ~ r.item_type }}</h2>
+  <p class="small"><a href="{{ r.sell_url }}" target="_blank" rel="noopener">Open {{ r.site_name }} sell page ↗</a>
+    · <a href="/items/{{ r.item_id }}">Item #{{ r.item_id }}</a>
+    {% if r.status == "posting" %}<span class="chip chip-posting">posting</span>{% endif %}</p>
+
+  <div class="post-photos">
+    {% for u in r.photo_urls %}
+    <a href="{{ u }}" download="{{ r.site }}-{{ r.item_id }}-{{ loop.index }}.jpg"><img src="{{ u }}" alt="Photo {{ loop.index }}{% if loop.first %} (main){% endif %}"></a>
+    {% endfor %}
+  </div>
+  <details class="small"><summary>Photo files (in order)</summary>
+    <ol class="file-list">{% for p in r.photos %}<li><code>{{ p }}</code></li>{% endfor %}</ol>
+  </details>
+
+  <dl class="fields">
+    {% for label, value in [
+      ("Title" if r.site != "grailed" else "Item name", r.title),
+      ("Description", r.description),
+      ("Price ($)", r.price),
+      ("Brand" if r.site != "grailed" else "Designer", r.brand),
+      ("Category", (r.department ~ " " ~ r.item_type)|trim or r.category),
+      ("Size", r.size),
+      ("Condition", r.condition),
+      ("Color", r.color),
+      ("Material", r.material),
+      ("Measurements", r.measurements|join("\n")),
+      ("Product tags", r.tags|join(", ") if r.site == "facebook" else ""),
+    ] %}{% if value %}
+    <div class="field" data-field="{{ label|lower }}">
+      <dt>{{ label }} <button type="button" class="btn btn-sm copy">Copy</button></dt>
+      <dd class="field-value">{{ value }}</dd>
+    </div>
+    {% endif %}{% endfor %}
+  </dl>
+
+  <form method="post" action="/items/{{ r.item_id }}/listing/{{ r.site }}/mark-posted" class="mark-posted">
+    <input type="hidden" name="next" value="/post">
+    <label>New listing's address <input name="url" placeholder="https://…" aria-label="New listing address"></label>
+    <button class="btn btn-primary">Mark as posted</button>
+  </form>
+</section>
+{% endfor %}
+
+<script>
+  // "Copy" puts that field's text on the clipboard, ready to paste into the site
+  document.querySelectorAll(".copy").forEach(btn => btn.addEventListener("click", async () => {
+    const text = btn.closest(".field").querySelector(".field-value").innerText;
+    try { await navigator.clipboard.writeText(text); btn.textContent = "Copied ✓"; }
+    catch (e) { btn.textContent = "Select & copy"; }
+    setTimeout(() => btn.textContent = "Copy", 1500);
+  }));
+</script>
+{% endblock %}

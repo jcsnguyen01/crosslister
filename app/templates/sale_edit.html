@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Sale · Crosslister{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Sale</h1>
+  <a href="/sales" class="muted">← All sales</a>
+</div>
+<section class="card new-form">
+  <p><span class="chip chip-sold">{{ names.get(sale.platform, "Other").split(" ")[0] }}</span>
+    {% if sale.source == "email" %}<span class="chip chip-listed">from sale email</span>{% elif sale.source == "ebay" %}<span class="chip chip-listed">from eBay</span>{% endif %}
+    <span class="muted small">Profit {{ sale.profit|money or "$0" }}</span></p>
+  <form method="post" action="/sales/{{ sale.id }}" class="sale-form">
+    <label>Item <input name="title" value="{{ sale.title }}"></label>
+    {% set f = sale %}{% include "_sale_fields.html" %}
+    <button class="btn btn-primary">Save</button>
+  </form>
+  <hr>
+  <form method="post" action="/sales/{{ sale.id }}/delete" onsubmit="return confirm('Remove this sale from your records?')">
+    <button class="btn btn-sm btn-danger">Remove this sale</button></form>
+</section>
+{% endblock %}

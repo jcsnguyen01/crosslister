@@ -19,13 +19,14 @@ templates.env.filters["status"] = lambda s: STATUS_LABELS.get(s, s)
 
 def nav_counts() -> dict:
     """Numbers for the tab bar: listings waiting to be posted or taken down."""
-    from ..db import Item, Listing, get_session, select
+    from ..db import Item, Listing, PendingSale, get_session, select
     from ..platforms.sites import SITES
     with get_session() as s:
         rows = s.exec(select(Listing, Item).join(Item, Item.id == Listing.item_id)).all()
+        sales = len(s.exec(select(PendingSale).where(PendingSale.status == "waiting")).all())
     post = sum(1 for l, i in rows if l.platform in SITES and (
         l.status == "to_delist" or (l.status in ("approved", "posting") and i.status == "approved")))
-    return {"post": post}
+    return {"post": post, "sales": sales}
 
 
 templates.env.globals["nav_counts"] = nav_counts

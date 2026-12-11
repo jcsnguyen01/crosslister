@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" href="/static/icon-192.png">
   <link rel="manifest" href="/static/manifest.json">
   <title>{% block title %}Crosslister{% endblock %}</title>
-  <link rel="stylesheet" href="/static/style.css?v=7">
+  <link rel="stylesheet" href="/static/style.css?v=8">
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -31,7 +31,8 @@
       <a href="/new" class="tab tab-new {% if path == '/new' %}active{% endif %}" aria-label="New item">
         <span class="tab-plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="tab-label">New item</span></a>
       <a href="/sales" class="tab {% if path.startswith('/sales') %}active{% endif %}">
-        <span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-7M22 19H2"/></svg></span><span class="tab-label">Sales</span></a>
+        <span class="tab-icon"><svg viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-7M22 19H2"/></svg>
+          {% if counts.sales %}<span class="tab-badge">{{ counts.sales }}</span>{% endif %}</span><span class="tab-label">Sales</span></a>
       <a href="/settings" class="tab {% if path.startswith('/settings') %}active{% endif %}">
         <span class="tab-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span><span class="tab-label">Settings</span></a>
     </nav>

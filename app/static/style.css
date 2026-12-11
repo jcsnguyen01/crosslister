@@ -370,3 +370,17 @@ details summary { cursor: pointer; color: var(--muted); }
 .table th, .table td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .takedown-card { border-left: 3px solid var(--bad); }
 .stat-link { text-decoration: none; color: inherit; } .stat-link:hover { border-color: #3a3f45; }
+
+/* Sales waiting for your OK (daily check) */
+.waiting { border-color: rgba(250, 204, 21, .35); }
+.waiting-row { border-top: 1px solid var(--line, rgba(255,255,255,.08)); padding: 12px 0 4px; }
+.waiting-row:first-of-type { border-top: 0; }
+.waiting-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.waiting-row p { margin: 4px 0; }
+.waiting-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin-top: 6px; }
+.waiting-form label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; }
+.waiting-form input { width: 7.5em; }
+.waiting-item { flex: 1 1 220px; }
+.waiting-item select { width: 100%; }
+.waiting-form .warn-text { flex-basis: 100%; margin: 0; color: #facc15; }
+.waiting-actions { display: flex; gap: 8px; flex-basis: 100%; }

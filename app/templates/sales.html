@@ -8,10 +8,42 @@
 
 {% if msg %}<p class="alert {% if msg.startswith("Couldn't") %}alert-bad{% else %}alert-ok{% endif %}">{{ msg }}</p>{% endif %}
 
+{% if waiting %}
+<section class="card waiting" id="waiting">
+  <h2>New sales: waiting for your OK <span class="muted">({{ waiting|length }})</span></h2>
+  <p class="muted small">The daily check found these in your sale emails. Nothing changes until you press
+    <strong>Approve</strong>, which records the sale, marks the item sold and queues it to come down everywhere else.</p>
+  {% for w in waiting %}{% set p = w.p %}
+  <div class="waiting-row">
+    <div class="waiting-head">
+      <strong>{{ p.title or "Sale" }}</strong>
+      <span class="muted small">{{ names.get(p.platform, p.platform) }} · {{ p.sold_on.strftime("%b %-d, %Y") }}</span>
+    </div>
+    {% if p.notes %}<p class="muted small">{{ p.notes }}</p>{% endif %}
+    <form method="post" action="/sales/waiting/{{ p.id }}/approve" class="waiting-form">
+      <label>Price <input name="price" inputmode="decimal" value="{{ '%.2f'|format(p.price) }}"></label>
+      <label>Fees <input name="fees" inputmode="decimal" value="{{ '%.2f'|format(p.fees) }}"></label>
+      <label class="waiting-item">Item
+        <select name="item_id">
+          <option value="">Not in Crosslister (sales record only)</option>
+          {% for iid, ititle in items %}<option value="{{ iid }}" {% if p.item_id == iid %}selected{% endif %}>#{{ iid }} {{ ititle }}</option>{% endfor %}
+        </select>
+      </label>
+      {% if w.takes_down %}<p class="small warn-text">Approving takes it down on: {{ w.takes_down|join(", ") }}</p>{% endif %}
+      <div class="waiting-actions">
+        <button class="btn btn-primary btn-sm">Approve</button>
+        <button class="btn btn-sm" formaction="/sales/waiting/{{ p.id }}/dismiss">Not a sale</button>
+      </div>
+    </form>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
 <section class="card callout">
   <p><strong>Bring sales in automatically</strong><br>
-    <span class="muted small">Tell Claude <strong>"check my sales"</strong>: it reads your Depop, Grailed and Facebook
-      sale emails, matches them to your items, and records them after your OK.</span></p>
+    <span class="muted small">Claude checks your Depop, Grailed and Facebook sale emails every morning and puts new
+      sales at the top of this page for your OK. You can also tell Claude <strong>"check my sales"</strong> any time.</span></p>
   <form method="post" action="/sales/import-ebay"><button class="btn btn-sm">Check eBay now</button></form>
 </section>
 

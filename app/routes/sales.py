@@ -10,7 +10,7 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from ..config import PLATFORMS, PLATFORM_NAMES
-from ..db import Item, Listing, Sale, get_session, now, select
+from ..db import Item, Listing, PendingSale, Sale, get_session, now, select
 from ..platforms.sites import SITES
 from ..services.sales import record_sale, take_down
 from .templating import templates
@@ -264,10 +264,72 @@ def import_ebay():
     return RedirectResponse(f"/sales?msg={quote(msg)}", status_code=303)
 
 
+def _waiting(s) -> list[dict]:
+    """Sales the daily check found, waiting for your OK, with the item each one would mark sold."""
+    out = []
+    for p in s.exec(select(PendingSale).where(PendingSale.status == "waiting").order_by(PendingSale.sold_on.desc())).all():
+        item = s.get(Item, p.item_id) if p.item_id else None
+        title = ""
+        if item:
+            _, listings = _item(s, item.id)
+            title = _title(item, listings)
+            live = [PLATFORM_NAMES.get(k, k) for k, l in listings.items()
+                    if k != p.platform and l.status in ("listed", "posting", "to_delist")]
+        out.append({"p": p, "item": item, "item_title": title, "takes_down": live if item else []})
+    return out
+
+
+def _unsold_items(s) -> list[tuple[int, str]]:
+    rows = []
+    for item in s.exec(select(Item).where(Item.status.not_in(["sold", "removed"])).order_by(Item.id.desc())).all():
+        _, listings = _item(s, item.id)
+        rows.append((item.id, _title(item, listings)))
+    return rows
+
+
+@router.post("/sales/waiting/{wid}/approve")
+def approve_waiting(wid: int, price: str = Form(""), fees: str = Form(""), item_id: str = Form("")):
+    """You pressed Approve: record the sale (marks the item sold and queues take-downs)."""
+    with get_session() as s:
+        p = s.get(PendingSale, wid)
+        if not p or p.status != "waiting":
+            return RedirectResponse("/sales?msg=" + quote("That sale was already handled."), status_code=303)
+        iid = int(item_id) if item_id.isdigit() else None
+        sale, notes = record_sale(
+            s, platform=p.platform, sold_on=p.sold_on, item_id=iid, title=p.title,
+            price=_money(price) if price.strip() else p.price, shipping_charged=p.shipping_charged,
+            fees=_money(fees) if fees.strip() else p.fees, shipping_cost=p.shipping_cost, item_cost=0,
+            notes=p.notes, source="email", external_id=p.external_id)
+        if not sale:
+            msg = "Couldn't record it: " + notes[0]
+        else:
+            p.status = "approved"
+            s.add(p)
+            s.commit()
+            msg = f"Recorded: {p.title or 'sale'} (${sale.price:,.2f})."
+            if notes:
+                msg += " " + "; ".join(notes) + "."
+    return RedirectResponse("/sales?msg=" + quote(msg), status_code=303)
+
+
+@router.post("/sales/waiting/{wid}/dismiss")
+def dismiss_waiting(wid: int):
+    """Not a real sale (or already handled): hide it. It won't be found again."""
+    with get_session() as s:
+        p = s.get(PendingSale, wid)
+        if p and p.status == "waiting":
+            p.status = "dismissed"
+            s.add(p)
+            s.commit()
+    return RedirectResponse("/sales?msg=" + quote("Dismissed. Nothing was recorded."), status_code=303)
+
+
 @router.get("/sales")
 def sales_page(request: Request, year: Optional[int] = None, msg: str = ""):
     with get_session() as s:
         rows = _sales_rows(s)
+        waiting = _waiting(s)
+        items = _unsold_items(s) if waiting else []
     years = sorted({r["sale"].sold_on.year for r in rows}, reverse=True)
     if year:
         rows = [r for r in rows if r["sale"].sold_on.year == year]
@@ -278,6 +340,7 @@ def sales_page(request: Request, year: Optional[int] = None, msg: str = ""):
     return templates.TemplateResponse(request, "sales.html", {
         "rows": rows, "total": _totals(sales), "month": _totals(month), "by_platform": by_platform,
         "years": years, "year": year, "names": {**PLATFORM_NAMES, "other": "Other"}, "msg": msg,
+        "waiting": waiting, "items": items,
     })
 
 

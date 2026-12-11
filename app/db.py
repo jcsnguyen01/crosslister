@@ -158,6 +158,24 @@ class Sale(SQLModel, table=True):
         return round(self.price + self.shipping_charged - self.fees - self.shipping_cost - self.item_cost, 2)
 
 
+class PendingSale(SQLModel, table=True):
+    """A sale the daily check found that is waiting for your OK on the Sales page.
+    Nothing happens to your listings until you press Approve (that records it as a Sale)."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    status: str = "waiting"  # waiting / approved / dismissed (dismissed ones aren't found again)
+    platform: str
+    external_id: str = Field(default="", index=True)
+    sold_on: date = Field(default_factory=lambda: date.today())
+    price: float = 0.0
+    shipping_charged: float = 0.0
+    fees: float = 0.0
+    shipping_cost: float = 0.0
+    title: str = ""
+    item_id: Optional[int] = None  # Claude's best guess at the Crosslister item; you can change it
+    notes: str = ""  # e.g. "fees worked out from the payout"
+    created_at: datetime = Field(default_factory=now)
+
+
 engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False})
 
 

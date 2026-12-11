@@ -25,6 +25,23 @@ All commands run from the `crosslister` folder (the one holding `pyproject.toml`
   confirmed", "Congrats on your purchase", "has been delivered/shipped" (bought), offers,
   measurement requests, logins and security codes.
 
+## Daily check (unattended)
+
+When run as the daily scheduled check (the prompt says "daily check", or no one is there to
+answer), you can't get an OK in chat, so **don't record anything**. Instead:
+
+- Do steps 1–3 as normal (eBay step 1 still records eBay sales directly, as it always has).
+- Search only the last 3 days of email.
+- For each new sale email, **stage** it instead of adding it:
+  `uv run python -m app.sales_import stage '<same json as add>'`
+  This puts it at the top of the Sales page as "waiting for your OK"; the user approves it
+  there with one tap (or presses "Not a sale"). `"ok": false` (already recorded or already
+  waiting) is fine: skip it.
+- `known` already includes waiting and dismissed sales, so they're never staged twice.
+- Put useful context in `notes` (e.g. "fees from the sale email", "fees not in email").
+- Finish with a one-line summary: how many were staged, or "No new sales".
+- Never take anything down, post, or open Chrome in the daily check.
+
 ## Steps
 
 1. **eBay first** (exact, no guessing): `uv run python -m app.sales_import ebay 30`.
